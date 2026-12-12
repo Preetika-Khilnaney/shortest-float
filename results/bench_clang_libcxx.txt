@@ -1,0 +1,41 @@
+# library: libc++
+
+## canada (111126 values)
+function                     ns/value   avg length
+print/sfio::to_chars            40.42        16.80
+print/std::to_chars             27.81        16.80
+print/snprintf %.17g           298.46        18.25
+print/sfio batch                41.54        16.80
+print/sfio core only            19.80             
+parse/sfio::from_chars          18.98             
+parse/strtod                    85.40             
+
+## mesh (73019 values)
+function                     ns/value   avg length
+print/sfio::to_chars            26.73         7.59
+print/std::to_chars             19.68         7.59
+print/snprintf %.17g           139.85         9.00
+print/sfio batch                26.66         7.59
+print/sfio core only             9.43             
+parse/sfio::from_chars           9.54             
+parse/strtod                    40.74             
+
+## unit (100000 values)
+function                     ns/value   avg length
+print/sfio::to_chars            35.20        18.27
+print/std::to_chars             27.05        18.27
+print/snprintf %.17g           156.10        19.00
+print/sfio batch                42.15        18.27
+print/sfio core only            19.60             
+parse/sfio::from_chars          19.71             
+parse/strtod                    87.42             
+
+## bits (100000 values)
+function                     ns/value   avg length
+print/sfio::to_chars            62.04        22.43
+print/std::to_chars             58.46        22.43
+print/snprintf %.17g           488.58        22.94
+print/sfio batch                64.19        22.43
+print/sfio core only            20.63             
+parse/sfio::from_chars          36.79             
+parse/strtod                   193.01             

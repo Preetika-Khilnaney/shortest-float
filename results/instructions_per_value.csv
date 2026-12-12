@@ -1,0 +1,44 @@
+canada,bench_gcc_v3,print/sfio::to_chars,325.3
+canada,bench_gcc_v3,print/sfio core only,121.2
+canada,bench_gcc_v3,print/std::to_chars,623.5
+canada,bench_gcc_v3,parse/sfio::from_chars,299.4
+canada,bench_gcc_v3,parse/std::from_chars,281.1
+canada,bench_gcc_v3,parse/strtod,1161.0
+canada,bench_clang_v3,print/sfio::to_chars,281.7
+canada,bench_clang_v3,print/sfio core only,123.4
+canada,bench_clang_v3,print/std::to_chars,431.1
+canada,bench_clang_v3,parse/sfio::from_chars,327.1
+canada,bench_clang_v3,parse/strtod,1163.0
+mesh,bench_gcc_v3,print/sfio::to_chars,301.6
+mesh,bench_gcc_v3,print/sfio core only,107.8
+mesh,bench_gcc_v3,print/std::to_chars,440.5
+mesh,bench_gcc_v3,parse/sfio::from_chars,175.0
+mesh,bench_gcc_v3,parse/std::from_chars,188.2
+mesh,bench_gcc_v3,parse/strtod,666.5
+mesh,bench_clang_v3,print/sfio::to_chars,259.7
+mesh,bench_clang_v3,print/sfio core only,106.7
+mesh,bench_clang_v3,print/std::to_chars,332.2
+mesh,bench_clang_v3,parse/sfio::from_chars,193.5
+mesh,bench_clang_v3,parse/strtod,668.5
+unit,bench_gcc_v3,print/sfio::to_chars,322.4
+unit,bench_gcc_v3,print/sfio core only,121.3
+unit,bench_gcc_v3,print/std::to_chars,609.4
+unit,bench_gcc_v3,parse/sfio::from_chars,241.4
+unit,bench_gcc_v3,parse/std::from_chars,246.3
+unit,bench_gcc_v3,parse/strtod,1017.1
+unit,bench_clang_v3,print/sfio::to_chars,288.7
+unit,bench_clang_v3,print/sfio core only,123.5
+unit,bench_clang_v3,print/std::to_chars,408.6
+unit,bench_clang_v3,parse/sfio::from_chars,268.5
+unit,bench_clang_v3,parse/strtod,1019.1
+bits,bench_gcc_v3,print/sfio::to_chars,338.3
+bits,bench_gcc_v3,print/sfio core only,120.6
+bits,bench_gcc_v3,print/std::to_chars,470.2
+bits,bench_gcc_v3,parse/sfio::from_chars,374.0
+bits,bench_gcc_v3,parse/std::from_chars,364.8
+bits,bench_gcc_v3,parse/strtod,1757.9
+bits,bench_clang_v3,print/sfio::to_chars,296.9
+bits,bench_clang_v3,print/sfio core only,122.5
+bits,bench_clang_v3,print/std::to_chars,408.5
+bits,bench_clang_v3,parse/sfio::from_chars,405.4
+bits,bench_clang_v3,parse/strtod,1759.4

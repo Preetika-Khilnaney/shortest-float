@@ -1,0 +1,265 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\setlist{itemsep=2pt}
+
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\title{Shortest Float $\leftrightarrow$ Text Conversion:\\
+\large Exhaustively Verified, with a Look at Where the Time Goes}
+\author{Preetika Khilnaney}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Every language runtime converts binary floating-point numbers to decimal text and back. The modern
+requirement is exacting: print the \emph{shortest} decimal string that parses back to exactly the same
+number, and parse any decimal string to the \emph{correctly rounded} binary value. This note describes a
+from-scratch C++ implementation of both directions: a printer built on the Schubfach algorithm with a
+SWAR digit stage and a layout stage that reproduces \texttt{std::to\_chars} byte for byte, and a parser
+built on the Clinger fast path and the Eisel--Lemire algorithm. Correctness is established
+\emph{exhaustively} for all $2^{32}$ single-precision values and by large structured and random sweeps
+for doubles. We then measure where time and instructions go, motivated by the open problems listed in a
+2026 experimental review of the field, and report a compiler-induced store-forwarding stall that cost
+a factor of two.
+\end{abstract}
+
+\tableofcontents
+
+%=====================================================================
+\section{The problem}
+A finite IEEE-754 binary64 number is $v=(-1)^\sigma c\,2^q$ with integer significand $c<2^{53}$
+($c\ge 2^{52}$ for normal numbers) and $q\in[-1074,971]$. Parsing a decimal string rounds it to the
+nearest double, ties to even. The set of reals that parse to $v$ is therefore the \emph{rounding interval}
+\begin{equation}
+R_v=\big[v-\tfrac12\,2^{q},\ v+\tfrac12\,2^{q}\big],\qquad\text{closed if $c$ is even, open if $c$ is odd},
+\end{equation}
+except at a power of two ($c=2^{52}$, $q>q_{\min}$), where the gap below $v$ is half the gap above and
+the lower end is $v-\tfrac14 2^q$.
+
+\begin{definition}[Shortest round-trip output]
+Among the decimals $d\cdot 10^{k}$ in $R_v$, choose those with the fewest significant digits; among
+those, the one closest to $v$; remaining ties to an even last digit (Steele \& White; Gay).
+\end{definition}
+
+The C++ standard adds a layout rule for \texttt{std::to\_chars(first,last,v)}: print in fixed or
+scientific style, whichever has fewer characters, preferring fixed on ties; among representations of
+that length, the one closest to $v$ (Section~\ref{sec:layout}).
+
+%=====================================================================
+\section{Printing: the Schubfach algorithm}
+Work in units of $2^{q-2}$: $v=4c\cdot 2^{q-2}$ and $R_v$ has endpoints
+$c_l=4c-2$ (or $4c-1$ at a power of two) and $c_r=4c+2$.
+
+\subsection{Which decimal exponent?}
+Let $k=\lfloor\log_{10}2^q\rfloor$ (or $\lfloor\log_{10}\tfrac34 2^q\rfloor$ at a power of two). Then
+$10^k\le 2^q<10^{k+1}$, and $|R_v|=2^q$ (regular case). Two consequences, both pigeonhole
+arguments (``Schubfach'' is German for drawer):
+\begin{lemma}
+$R_v$ contains at most one multiple of $10^{k+1}$.
+\end{lemma}
+\begin{proof}
+Two multiples are $10^{k+1}>2^q=|R_v|$ apart, so they cannot both lie in $R_v$.
+\end{proof}
+\begin{lemma}
+Let $s=\lfloor v\,10^{-k}\rfloor$ and $t=s+1$. At least one of $s\cdot10^k$, $t\cdot 10^k$ lies in $R_v$.
+\end{lemma}
+\noindent (The interval has length $2^q\ge 10^k$ and contains $v\in[s10^k,t10^k)$; Giulietti's paper
+handles the boundary cases where an endpoint coincides with a multiple and is excluded.)
+
+So a shortest decimal either has one digit fewer than $s$ (a multiple of $10^{k+1}$, unique if present),
+or is $s\cdot 10^k$ or $t\cdot 10^k$. The algorithm tests exactly these candidates.
+
+\subsection{Computing $v\cdot 10^{-k}$ with integers}
+We need $s$ and comparisons of $R_v$'s endpoints with multiples of $10^k$. With a table entry
+$G\approx 10^{-k}2^{\,\cdot}$ of 126 bits, $G=\lfloor 10^{e}2^{125-\lfloor\log_2 10^e\rfloor}\rfloor+1$
+($e=-k$, so $2^{125}\le G<2^{126}$), and a shift $h=q+\lfloor\log_2 10^{-k}\rfloor+2$, the three products
+\[
+v_b=\operatorname{rop}(G\cdot 4c\,2^h),\quad v_{bl}=\operatorname{rop}(G\cdot c_l2^h),\quad
+v_{br}=\operatorname{rop}(G\cdot c_r 2^h)
+\]
+approximate $4v10^{-k}$ and the scaled endpoints, where rop is \emph{round to odd} after dividing by
+$2^{127}$.
+
+\begin{definition}
+$\operatorname{rop}(x)=x$ if $x$ is an integer, else $\lfloor x\rfloor\,|\,1$ (force the last bit to 1).
+\end{definition}
+\begin{lemma}[Round to odd preserves comparisons with even integers]
+For real $x$ and even integer $E$: $x<E\iff\operatorname{rop}(x)<E$ and $x=E\iff\operatorname{rop}(x)=E$.
+\end{lemma}
+\begin{proof}
+If $x$ is an integer there is nothing to show. Otherwise $\lfloor x\rfloor<x<\lfloor x\rfloor+1$, and
+$\operatorname{rop}(x)$ is odd, so it is never equal to $E$. If $x<E$ then $\lfloor x\rfloor\le E-1$ and
+$\lfloor x\rfloor|1\le E-1$. If $x>E$ then $\lfloor x\rfloor\ge E$ and $\lfloor x\rfloor|1\ge E+1$.
+\end{proof}
+Every comparison the algorithm makes is against $4s$, $4t$, $4\cdot 10\lfloor s/10\rfloor$ or $2(s+t)$,
+all even; this is why the significand is scaled by 4. The remaining question, that the truncated table
+value and the ignored low product bits never flip a comparison, is Giulietti's main theorem; we also check
+it exhaustively for binary32 and by sweeps for binary64 (Section~\ref{sec:verify}).
+
+\subsection{Fixed-point logarithms}
+$\lfloor q\log_{10}2\rfloor=(661971961083\,q)\gg41$,\;
+$\lfloor\log_{10}\tfrac34 2^q\rfloor=(661971961083\,q-274743187321)\gg 41$ and
+$\lfloor e\log_2 10\rfloor=(913124641741\,e)\gg 38$ over the needed ranges. \texttt{tools/gen\_tables.py}
+verifies each identity at every integer of $[-1700,1700]$ (resp.\ $[-400,400]$) by exact big-integer
+comparison of powers, rather than trusting floating-point logarithms.
+
+%=====================================================================
+\section{Digits: SWAR in one 64-bit word}
+The decimal significand $f<10^{17}$ is turned into ASCII eight digits at a time inside a 64-bit word
+(SIMD within a register). For $x<10^8$, put $\lfloor x/10^4\rfloor$ and $x\bmod 10^4$ in two 32-bit
+lanes, then split each lane by 100 and each resulting 16-bit lane by 10:
+\begin{lemma}
+$\lfloor y/100\rfloor=\lfloor 10486\,y/2^{20}\rfloor$ for $0\le y<10^4$, and
+$\lfloor z/10\rfloor=\lfloor 103\,z/2^{10}\rfloor$ for $0\le z<100$.
+\end{lemma}
+\begin{proof}
+$10486/2^{20}=1/100+\varepsilon$ with $\varepsilon<2.3\cdot10^{-7}$, so the extra term is below
+$10^4\varepsilon<0.0023$, while the fractional part of $y/100$ is at most $0.99$: the floor cannot
+change. Likewise $103/2^{10}=1/10+\delta$ with $100\delta<0.059<0.1$.
+\end{proof}
+Products stay inside their lanes ($9999\cdot10486<2^{27}$, $99\cdot103<2^{14}$), so one 64-bit
+multiplication does the work for all lanes. The test suite also checks all $10^8$ inputs.
+
+\paragraph{Trailing zeros without division.} The significand is first normalised to exactly 16 or 17
+digits (multiply by $10^{16-n}$, lower $k$). Trailing zero digits are then the high-order zero
+\emph{bytes} of the last nonzero digit word, so one count-leading-zeros instruction, divided by 8, strips
+them; there is no loop of divisions by 10.
+
+%=====================================================================
+\section{Layout}\label{sec:layout}
+With $n$ significant digits and $x=k+n-1$, scientific style \texttt{d.ddde$\pm$XX} has
+$n+[n>1]+2+\max(2,\#\text{digits}(|x|))$ characters, and fixed style has $n+k$ ($k\ge0$), $n+1$
+($-n<k<0$) or $2-k$ ($k\le -n$, written \texttt{0.00ddd}). Fixed is chosen when not longer.
+
+\begin{proposition}[The exact-integer rule]
+If fixed style is chosen and $k>0$, the standard requires printing the exact integer value of $v$, not the
+shortest digits padded with zeros.
+\end{proposition}
+\begin{proof}[Sketch]
+Both strings have the same length, and the standard picks the representation closest to $v$. If $q\ge 0$,
+$v$ is an integer. If $q<0$, then $f10^k$ is an integer below $2^{53}$, hence itself a double; lying in
+$R_v$, it is within half an ulp of $v$, so it equals $v$. Either way the exact digits of $v$ are a valid
+representation at distance zero. (For example $18014398509481992$, not $18014398509481990$.)
+\end{proof}
+This case surfaced only because the tests compare byte for byte with \texttt{std::to\_chars}; a
+round-trip test alone would have passed.
+
+%=====================================================================
+\section{Parsing}
+The scanner reads a sign, up to 19 significant digits into $w$ (eight at a time with a SWAR digit check
+and three multiplications), and the decimal exponent $q$, so the value is $w\cdot 10^q$.
+\begin{enumerate}
+\item \textbf{Clinger's fast path.} If $w\le 2^{53}$ and $|q|\le 22$, both $w$ and $10^{|q|}$ are exact
+doubles, and one IEEE multiplication or division is correctly rounded.
+\item \textbf{Eisel--Lemire.} Normalise $w$ and multiply by a 128-bit truncated, normalised $5^q$
+(the factor $2^q$ only moves the exponent). The top 54--55 bits of the product give the result after
+rounding. Only when the low 9 bits of the high word are all ones can the truncated tail matter; a second
+product with the lower 64 bits of $5^q$ then settles almost all cases. Exact halfway points (possible only
+for $-4\le q\le 23$) are detected and rounded to even.
+\item \textbf{More than 19 digits.} The true significand lies in $(w,w+1)$; if both ends round to the same
+double, that is the answer.
+\item \textbf{Fallback.} Subnormal results, the rare still-ambiguous product, and \texttt{inf}/\texttt{nan}
+spellings go to \texttt{strtod}. On the real datasets the fallback never ran; on uniformly random bit
+patterns it ran for 0.05\% of inputs (subnormals).
+\end{enumerate}
+
+%=====================================================================
+\section{Verification}\label{sec:verify}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Test & Size & Oracle \\
+\midrule
+Every binary32 value & $2^{32}=4{,}294{,}967{,}296$ & byte-identical \texttt{std::to\_chars} + \texttt{strtof} round trip\\
+Binary64 structured cases & 3.03 million & every exponent near powers of two, subnormals, integers, $10^e$\\
+Binary64 random & $10^8$ & bit patterns and $[0,1)$, vs libstdc++; $2\cdot 10^7$ vs libc++\\
+SWAR digits & $10^8$ & every $x<10^8$\\
+Parser hard cases & 240{,}013 & exact halfway points $\pm$ nudges, long strings (Python, exact)\\
+Parser random & $1.2\cdot10^7$ & shortest, \texttt{\%.17g}, \texttt{\%.25e}, \texttt{\%.40e}, random digits vs \texttt{strtod}\\
+Sanitizers & all suites & AddressSanitizer + UndefinedBehaviorSanitizer, GCC and Clang\\
+\bottomrule
+\end{tabular}
+\end{center}
+All pass. The only divergence from LLVM's library is the implementation-defined spelling of signalling
+NaNs (\texttt{nan(snan)}).
+
+%=====================================================================
+\section{Performance}
+Measured on an Intel Xeon (2.1\,GHz, shared virtual machine), GCC 13.3 with libstdc++ and Clang 18 with
+libc++, \texttt{-O3}. Datasets: \emph{canada} and \emph{mesh} (as in Champagne Gareau \& Lemire, 2026),
+\emph{unit} (uniform in $[0,1)$) and \emph{bits} (uniform random bit patterns). Wall-clock times vary by
+about $\pm20\%$ between runs on this machine, so the comparison relies on instruction counts (Valgrind),
+which are deterministic; times are the minimum over 31 runs.
+
+\paragraph{Instructions per value (printing, including the benchmark loop).}
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & canada & mesh & unit & bits\\
+\midrule
+this work (GCC) & 325 & 302 & 322 & 338\\
+libstdc++ \texttt{std::to\_chars} & 624 & 441 & 609 & 470\\
+this work (Clang) & 282 & 260 & 289 & 297\\
+libc++ \texttt{std::to\_chars} & 431 & 332 & 409 & 409\\
+\bottomrule
+\end{tabular}
+\end{center}
+That is 28--48\% fewer instructions than libstdc++ and 22--35\% fewer than libc++. In time, the printer
+is up to 28\% faster than libstdc++ on canada and unit and level on random bits. Against libc++ it is
+slower in time despite executing fewer instructions: libc++'s table-driven digit stage keeps dependency
+chains shorter, while the SWAR multiplications form a longer chain. Instruction count is not latency.
+
+\paragraph{Where the time goes.} The Schubfach core alone takes 107--124 instructions per value and roughly
+half of the time; the digit and layout stages take the rest. This agrees with, and sharpens, the
+review's observation that string generation has become a large share of the total.
+
+\paragraph{A store-forwarding stall introduced by the compiler.} A first version compiled with Clang took
+58\,ns per value against 33\,ns with GCC, from the same source. Timing each stage isolated the layout
+function; the generated code showed that Clang passed the two digit words through the stack and reloaded
+them with one 16-byte vector load immediately after two 8-byte stores. A load that spans two pending stores
+cannot be forwarded from the store buffer and waits for them to reach the cache. Forcing the small helper
+functions inline keeps the words in registers: Clang dropped to 32\,ns.
+
+\paragraph{Batch conversion.} Interleaving four independent conversions gave no consistent gain: an
+out-of-order core already overlaps the independent work of consecutive values. Real batching would need
+SIMD 64$\times$128-bit products, which neither AVX2 nor NEON provides directly.
+
+\paragraph{Parsing.} 4.3--5.3$\times$ faster than \texttt{strtod} and within about $\pm$11\% of libstdc++'s
+\texttt{std::from\_chars} (which embeds the fast\_float library). Clang 18's libc++ has no floating-point
+\texttt{std::from\_chars} at all.
+
+\paragraph{Shortest versus \texttt{\%.17g}.} \texttt{printf("\%.17g")} round-trips but prints 2--19\% more
+characters (mesh: 9.00 vs 7.59 per value) and is about 5--9$\times$ slower.
+
+%=====================================================================
+\section{Limitations and future work}
+\begin{itemize}
+\item Measurements come from one shared x86 machine; ARM (Apple M-series) numbers are the obvious next step.
+\item A lower-latency digit stage (two-digit lookup tables, as in Ryu and Dragonbox) should close the gap to libc++.
+\item True SIMD batch conversion remains open, as the 2026 review notes.
+\item The parser handles \texttt{double} only; subnormal results use the \texttt{strtod} fallback.
+\end{itemize}
+
+\section*{References}
+\begin{enumerate}[label={[\arabic*]},leftmargin=*]
+\item R.~Giulietti. The Schubfach way to render doubles. 2021.
+\item U.~Adams. Ry\=u: fast float-to-string conversion. PLDI, 2018.
+\item J.~Jeon. Dragonbox: a new floating-point binary-to-decimal conversion algorithm. 2020.
+\item D.~Lemire. Number parsing at a gigabyte per second. \emph{Software: Practice and Experience}, 2021.
+\item N.~Mushtak and D.~Lemire. Fast number parsing without fallback. \emph{Software: Practice and Experience}, 2023.
+\item W.~Clinger. How to read floating point numbers accurately. PLDI, 1990.
+\item G.~Steele and J.~White. How to print floating-point numbers accurately. PLDI, 1990.
+\item J.~Champagne Gareau and D.~Lemire. Converting binary floating-point numbers to shortest decimal strings: an experimental review. arXiv:2603.06581, 2026.
+\end{enumerate}
+\end{document}

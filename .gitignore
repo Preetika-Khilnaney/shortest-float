@@ -1,0 +1,8 @@
+build/
+data/*.txt
+tests/data/
+*.aux
+*.log
+*.out
+*.toc
+!data/.gitkeep

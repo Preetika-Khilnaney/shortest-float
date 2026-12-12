@@ -1,0 +1,49 @@
+# library: libstdc++
+
+## canada (111126 values)
+function                     ns/value   avg length
+print/sfio::to_chars            43.15        16.80
+print/std::to_chars             59.89        16.80
+print/snprintf %.17g           302.19        18.25
+print/sfio batch                35.39        16.80
+print/sfio core only            17.72             
+parse/sfio::from_chars          18.77             
+parse/std::from_chars           16.89             
+parse/strtod                    83.81             
+parser fallbacks: 0 of 3444906 calls
+
+## mesh (73019 values)
+function                     ns/value   avg length
+print/sfio::to_chars            25.02         7.59
+print/std::to_chars             26.49         7.59
+print/snprintf %.17g           142.86         9.00
+print/sfio batch                23.51         7.59
+print/sfio core only             8.80             
+parse/sfio::from_chars          10.32             
+parse/std::from_chars            9.81             
+parse/strtod                    44.78             
+parser fallbacks: 0 of 2263589 calls
+
+## unit (100000 values)
+function                     ns/value   avg length
+print/sfio::to_chars            32.45        18.27
+print/std::to_chars             41.02        18.27
+print/snprintf %.17g           149.85        19.00
+print/sfio batch                35.74        18.27
+print/sfio core only            18.11             
+parse/sfio::from_chars          18.60             
+parse/std::from_chars           17.10             
+parse/strtod                    85.08             
+parser fallbacks: 0 of 3100000 calls
+
+## bits (100000 values)
+function                     ns/value   avg length
+print/sfio::to_chars            51.57        22.43
+print/std::to_chars             50.86        22.43
+print/snprintf %.17g           445.61        22.94
+print/sfio batch                49.06        22.43
+print/sfio core only            19.50             
+parse/sfio::from_chars          36.58             
+parse/std::from_chars           38.34             
+parse/strtod                   192.88             
+parser fallbacks: 1550 of 3100000 calls
