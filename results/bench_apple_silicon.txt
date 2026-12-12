@@ -1,0 +1,46 @@
+# Apple Silicon MacBook Air, Apple Clang (c++ -std=c++20 -O3 -march=native), library: libc++
+# build/bench --reps 31 (minimum over runs). std::from_chars(double) was not benchmarked for libc++.
+
+## canada (111126 values)
+function                     ns/value   avg length
+print/sfio::to_chars            16.16        16.80
+print/std::to_chars             15.84        16.80
+print/snprintf %.17g           219.99        18.25
+print/sfio batch                14.88        16.80
+print/sfio core only             6.58
+parse/sfio::from_chars          11.84
+parse/strtod                    16.91
+parser fallbacks: 0 of 3444906 calls
+
+## mesh (73019 values)
+function                     ns/value   avg length
+print/sfio::to_chars            12.80         7.59
+print/std::to_chars             14.29         7.59
+print/snprintf %.17g           123.10         9.00
+print/sfio batch                12.20         7.59
+print/sfio core only             3.69
+parse/sfio::from_chars           5.93
+parse/strtod                    10.96
+parser fallbacks: 0 of 2263589 calls
+
+## unit (100000 values)
+function                     ns/value   avg length
+print/sfio::to_chars            21.15        18.27
+print/std::to_chars             17.77        18.27
+print/snprintf %.17g           222.94        19.00
+print/sfio batch                19.74        18.27
+print/sfio core only             7.25
+parse/sfio::from_chars          10.09
+parse/strtod                    19.10
+parser fallbacks: 0 of 3100000 calls
+
+## bits (100000 values)
+function                     ns/value   avg length
+print/sfio::to_chars            21.31        22.43
+print/std::to_chars             25.52        22.43
+print/snprintf %.17g           484.21        22.94
+print/sfio batch                20.43        22.43
+print/sfio core only             8.34
+parse/sfio::from_chars          20.64
+parse/strtod                    27.71
+parser fallbacks: 1550 of 3100000 calls

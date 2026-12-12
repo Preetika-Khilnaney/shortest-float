@@ -49,6 +49,24 @@ Findings:
 - **Parser:** 4.3–5.3× faster than `strtod`, and within about ±11% of libstdc++'s `std::from_chars` (which embeds fast_float). Clang 18's libc++ has **no** floating-point `std::from_chars` at all. The `strtod` fallback never ran on the real datasets, and ran for 0.05% of random bit patterns (subnormal results).
 - **Shortest vs `%.17g`:** `printf("%.17g")` round-trips but prints 2–19% more characters and is about 5–9× slower.
 
+### Apple Silicon (ARM)
+
+MacBook Air (Apple Silicon), Apple Clang with libc++, `-O3 -march=native`, minimum of 31 runs ([`results/bench_apple_silicon.txt`](results/bench_apple_silicon.txt)):
+
+| ns per value | canada | mesh | unit | bits |
+|---|---|---|---|---|
+| this work, `to_chars` | 16.2 | **12.8** | 21.2 | **21.3** |
+| this work, batch | **14.9** | **12.2** | 19.7 | **20.4** |
+| libc++ `std::to_chars` | 15.8 | 14.3 | **17.8** | 25.5 |
+| `snprintf("%.17g")` | 220.0 | 123.1 | 222.9 | 484.2 |
+| this work, `from_chars` | **11.8** | **5.9** | **10.1** | **20.6** |
+| `strtod` | 16.9 | 11.0 | 19.1 | 27.7 |
+
+- **The x86 result reverses on ARM.** On the Intel machine this printer lost to libc++ on every dataset. On Apple Silicon it is 10–16% faster on mesh and bits, level on canada, and 19% slower only on unit. This is consistent with the latency explanation above: Apple's very wide out-of-order cores hide the longer multiplication chain of the SWAR digit stage.
+- **Batch conversion helps on ARM** (4–8% over scalar, and 6–20% faster than libc++ on three datasets), although it made no consistent difference on x86.
+- **The core is a smaller share on ARM:** Schubfach takes 29–39% of the total time, so the digit and layout stages matter even more.
+- **Apple's `strtod` is much faster than glibc's,** so the parser's lead shrinks from 4.3–5.3× (Linux) to 1.3–1.9×.
+
 Raw outputs: [`results/`](results/).
 
 ## Usage
@@ -95,7 +113,7 @@ docs/writeup.pdf          derivations, proofs, analysis
 
 ## Limitations
 
-- Measured on one shared x86 machine; ARM (Apple M-series) numbers are the obvious next step.
+- Two machines (a shared x86 VM and an Apple Silicon laptop); results on other CPUs (AMD, AWS Graviton) may differ.
 - A lower-latency digit stage (two-digit lookup tables, as in Ryu and Dragonbox) should close the gap to libc++.
 - The parser handles `double` only, and subnormal results go through the `strtod` fallback.
 

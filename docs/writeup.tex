@@ -197,7 +197,7 @@ NaNs (\texttt{nan(snan)}).
 %=====================================================================
 \section{Performance}
 Measured on an Intel Xeon (2.1\,GHz, shared virtual machine), GCC 13.3 with libstdc++ and Clang 18 with
-libc++, \texttt{-O3}. Datasets: \emph{canada} and \emph{mesh} (as in Champagne Gareau \& Lemire, 2026),
+libc++, \texttt{-O3}, and on an Apple Silicon laptop (end of this section). Datasets: \emph{canada} and \emph{mesh} (as in Champagne Gareau \& Lemire, 2026),
 \emph{unit} (uniform in $[0,1)$) and \emph{bits} (uniform random bit patterns). Wall-clock times vary by
 about $\pm20\%$ between runs on this machine, so the comparison relies on instruction counts (Valgrind),
 which are deterministic; times are the minimum over 31 runs.
@@ -239,13 +239,20 @@ SIMD 64$\times$128-bit products, which neither AVX2 nor NEON provides directly.
 \texttt{std::from\_chars} (which embeds the fast\_float library). Clang 18's libc++ has no floating-point
 \texttt{std::from\_chars} at all.
 
+\paragraph{Apple Silicon.} On an Apple Silicon MacBook Air (Apple Clang, libc++) the picture against
+libc++ reverses: the printer takes 12.8 vs 14.3\,ns per value on mesh and 21.3 vs 25.5 on bits, is level
+on canada (16.2 vs 15.8) and slower only on unit (21.2 vs 17.8). Batch conversion, neutral on x86, gains
+4--8\%. This supports the latency explanation: wider out-of-order cores hide the SWAR multiplication
+chain. The Schubfach core is 29--39\% of the total there. Apple's \texttt{strtod} is much faster than
+glibc's, so the parser leads it by only 1.3--1.9$\times$.
+
 \paragraph{Shortest versus \texttt{\%.17g}.} \texttt{printf("\%.17g")} round-trips but prints 2--19\% more
 characters (mesh: 9.00 vs 7.59 per value) and is about 5--9$\times$ slower.
 
 %=====================================================================
 \section{Limitations and future work}
 \begin{itemize}
-\item Measurements come from one shared x86 machine; ARM (Apple M-series) numbers are the obvious next step.
+\item Measurements come from two machines (a shared x86 VM and an Apple Silicon laptop).
 \item A lower-latency digit stage (two-digit lookup tables, as in Ryu and Dragonbox) should close the gap to libc++.
 \item True SIMD batch conversion remains open, as the 2026 review notes.
 \item The parser handles \texttt{double} only; subnormal results use the \texttt{strtod} fallback.
