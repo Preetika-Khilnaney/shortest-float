@@ -64,7 +64,7 @@ MacBook Air (Apple Silicon), Apple Clang with libc++, `-O3 -march=native`, minim
 
 - **The x86 result reverses on ARM.** On the Intel machine this printer lost to libc++ on every dataset. On Apple Silicon it is 10–16% faster on mesh and bits, level on canada, and 19% slower only on unit. This is consistent with the latency explanation above: Apple's very wide out-of-order cores hide the longer multiplication chain of the SWAR digit stage.
 - **Batch conversion helps on ARM** (4–8% over scalar, and 6–20% faster than libc++ on three datasets), although it made no consistent difference on x86.
-- **The core is a smaller share on ARM:** Schubfach takes 29–39% of the total time, so the digit and layout stages matter even more.
+- **The core is a smaller share on ARM:** Schubfach takes 29–41% of the total time, so the digit and layout stages matter even more.
 - **Apple's `strtod` is much faster than glibc's,** so the parser's lead shrinks from 4.3–5.3× (Linux) to 1.3–1.9×.
 
 Raw outputs: [`results/`](results/).

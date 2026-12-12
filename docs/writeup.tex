@@ -243,7 +243,7 @@ SIMD 64$\times$128-bit products, which neither AVX2 nor NEON provides directly.
 libc++ reverses: the printer takes 12.8 vs 14.3\,ns per value on mesh and 21.3 vs 25.5 on bits, is level
 on canada (16.2 vs 15.8) and slower only on unit (21.2 vs 17.8). Batch conversion, neutral on x86, gains
 4--8\%. This supports the latency explanation: wider out-of-order cores hide the SWAR multiplication
-chain. The Schubfach core is 29--39\% of the total there. Apple's \texttt{strtod} is much faster than
+chain. The Schubfach core is 29--41\% of the total there. Apple's \texttt{strtod} is much faster than
 glibc's, so the parser leads it by only 1.3--1.9$\times$.
 
 \paragraph{Shortest versus \texttt{\%.17g}.} \texttt{printf("\%.17g")} round-trips but prints 2--19\% more
